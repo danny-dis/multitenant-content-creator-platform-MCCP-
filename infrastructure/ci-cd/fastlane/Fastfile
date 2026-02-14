@@ -1,0 +1,355 @@
+# frozen_string_literal: true
+
+# Fastfile for Multi-Tenant Android Creator Platform
+# This file contains lanes for building, testing, and deploying the Android app
+
+require 'yaml'
+
+# Load configuration from Appfile
+def load_config
+  @config ||= YAML.load_file('../config/build_config.yml') rescue {}
+end
+
+# Default platform
+default_platform(:android)
+
+# ============================================
+# BEFORE ALL - Setup
+# ============================================
+before_all do
+  ensure_git_status_clean unless ENV['CI']
+  
+  # Update version codes based on git commits
+  increment_version_code(
+    gradle_file_path: "app/build.gradle.kts"
+  )
+end
+
+# ============================================
+# LANES - Development
+# ============================================
+
+platform :android do
+  desc "Run all unit tests"
+  lane :test do
+    gradle(task: "test")
+  end
+
+  desc "Run lint checks"
+  lane :lint do
+    gradle(task: "lint")
+  end
+
+  desc "Run code quality checks (ktlint + detekt)"
+  lane :quality do
+    gradle(task: "ktlintCheck")
+    gradle(task: "detekt")
+  end
+
+  desc "Run all checks"
+  lane :check do
+    quality
+    test
+    lint
+  end
+
+  # ============================================
+  # LANES - Build
+  # ============================================
+
+  desc "Build debug APK"
+  lane :build_debug do
+    gradle(
+      task: "assemble",
+      build_type: "Debug",
+      print_command: false
+    )
+    
+    UI.success("Debug APK built successfully!")
+  end
+
+  desc "Build staging APK (unsigned)"
+  lane :build_staging do
+    gradle(
+      task: "assemble",
+      flavor: "Staging",
+      build_type: "Release",
+      print_command: false,
+      properties: {
+        "android.injected.signing.store.file" => ENV["KEYSTORE_PATH"],
+        "android.injected.signing.store.password" => ENV["KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["KEY_ALIAS"],
+        "android.injected.signing.key.password" => ENV["KEY_PASSWORD"]
+      }
+    )
+    
+    UI.success("Staging APK built successfully!")
+  end
+
+  desc "Build production APK"
+  lane :build_production do
+    gradle(
+      task: "assemble",
+      flavor: "Production",
+      build_type: "Release",
+      print_command: false,
+      properties: {
+        "android.injected.signing.store.file" => ENV["KEYSTORE_PATH"],
+        "android.injected.signing.store.password" => ENV["KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["KEY_ALIAS"],
+        "android.injected.signing.key.password" => ENV["KEY_PASSWORD"]
+      }
+    )
+    
+    UI.success("Production APK built successfully!")
+  end
+
+  # ============================================
+  # LANES - Deployment
+  # ============================================
+
+  desc "Deploy to Firebase App Distribution (Staging)"
+  lane :deploy_staging do
+    # Build the staging APK
+    build_staging
+    
+    # Get the latest APK path
+    apk_path = lane_context[SharedValues::GRADLE_APK_OUTPUT_PATH]
+    
+    firebase_app_distribution(
+      app: ENV["FIREBASE_STAGING_APP_ID"],
+      testers: "internal-testers",
+      release_notes: generate_release_notes,
+      firebase_cli_path: "/usr/local/bin/firebase",
+      apk_path: apk_path
+    )
+    
+    UI.success("Staging build deployed to Firebase App Distribution!")
+    
+    # Post to Slack
+    slack(
+      message: "✅ Staging build deployed successfully!",
+      channel: "#mobile-builds",
+      slack_url: ENV["SLACK_WEBHOOK_URL"],
+      payload: {
+        "Build Type" => "Staging",
+        "Version" => get_version_name,
+        "Version Code" => get_version_code.to_s
+      }
+    )
+  end
+
+  desc "Deploy to Google Play (Internal Testing)"
+  lane :deploy_internal do
+    # Build the production APK
+    build_production
+    
+    # Get the latest APK path
+    apk_path = lane_context[SharedValues::GRADLE_APK_OUTPUT_PATH]
+    
+    upload_to_play_store(
+      track: "internal",
+      apk: apk_path,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: false,
+      release_status: "completed"
+    )
+    
+    UI.success("Production build deployed to Google Play Internal Testing!")
+    
+    # Post to Slack
+    slack(
+      message: "🎉 Production release deployed to Google Play Internal Testing!",
+      channel: "#mobile-releases",
+      slack_url: ENV["SLACK_WEBHOOK_URL"],
+      payload: {
+        "Build Type" => "Production",
+        "Version" => get_version_name,
+        "Version Code" => get_version_code.to_s,
+        "Track" => "Internal"
+      }
+    )
+  end
+
+  desc "Deploy to Google Play (Production)"
+  lane :deploy_production do
+    # Build the production APK
+    build_production
+    
+    # Get the latest APK path
+    apk_path = lane_context[SharedValues::GRADLE_APK_OUTPUT_PATH]
+    
+    # Verify release checklist
+    ensure_git_branch(branch: "main")
+    
+    # Upload to Play Store
+    upload_to_play_store(
+      track: "production",
+      apk: apk_path,
+      skip_upload_metadata: false,
+      skip_upload_images: false,
+      skip_upload_screenshots: false,
+      skip_upload_changelogs: false,
+      release_status: "draft"
+    )
+    
+    UI.success("Production build deployed to Google Play Production!")
+    
+    # Create GitHub release
+    set_github_release(
+      repository_name: ENV["GITHUB_REPOSITORY"],
+      api_token: ENV["GITHUB_TOKEN"],
+      name: "Release #{get_version_name}",
+      tag_name: "v#{get_version_name}",
+      description: generate_release_notes,
+      commitish: git_branch,
+      upload_assets: [apk_path]
+    )
+    
+    # Post to Slack
+    slack(
+      message: "🚀 Production release v#{get_version_name} deployed to Google Play!",
+      channel: "#mobile-releases",
+      slack_url: ENV["SLACK_WEBHOOK_URL"],
+      payload: {
+        "Build Type" => "Production",
+        "Version" => get_version_name,
+        "Version Code" => get_version_code.to_s,
+        "Track" => "Production"
+      }
+    )
+  end
+
+  # ============================================
+  # LANES - Utilities
+  # ============================================
+
+  desc "Increment version code and version name"
+  lane :bump_version do |options|
+    bump_type = options[:type] || "patch"
+    
+    current_version = get_version_name
+    version_parts = current_version.split(".")
+    
+    case bump_type
+    when "major"
+      version_parts[0] = (version_parts[0].to_i + 1).to_s
+      version_parts[1] = "0"
+      version_parts[2] = "0"
+    when "minor"
+      version_parts[1] = (version_parts[1].to_i + 1).to_s
+      version_parts[2] = "0"
+    when "patch"
+      version_parts[2] = (version_parts[2].to_i + 1).to_s
+    end
+    
+    new_version = version_parts.join(".")
+    
+    increment_version_name(
+      gradle_file_path: "app/build.gradle.kts",
+      version_name: new_version
+    )
+    
+    UI.success("Version bumped from #{current_version} to #{new_version}")
+  end
+
+  desc "Clean build artifacts"
+  lane :clean do
+    gradle(task: "clean")
+    UI.success("Build artifacts cleaned!")
+  end
+
+  desc "Generate test coverage report"
+  lane :coverage do
+    gradle(task: "jacocoTestReport")
+    UI.success("Coverage report generated at app/build/reports/jacoco/")
+  end
+
+  # ============================================
+  # LANES - CI/CD Integration
+  # ============================================
+
+  desc "CI Pipeline - Run all checks and tests"
+  lane :ci_check do
+    clean
+    quality
+    test
+    build_debug
+  end
+
+  desc "CI Pipeline - Deploy staging build"
+  lane :ci_deploy_staging do
+    deploy_staging
+  end
+
+  desc "CI Pipeline - Deploy production build"
+  lane :ci_deploy_production do
+    deploy_internal
+  end
+
+  # ============================================
+  # AFTER ALL - Cleanup
+  # ============================================
+  after_all do |lane, options|
+    # Clean up sensitive files if in CI
+    if ENV['CI']
+      sh("rm -f app/release.keystore") if File.exist?("app/release.keystore")
+    end
+  end
+
+  # ============================================
+  # ERROR HANDLING
+  # ============================================
+  error do |lane, exception, options|
+    # Notify on failure
+    slack(
+      message: "❌ Lane '#{lane}' failed with error: #{exception.message}",
+      channel: "#mobile-builds",
+      slack_url: ENV["SLACK_WEBHOOK_URL"],
+      success: false
+    ) if ENV["SLACK_WEBHOOK_URL"]
+    
+    UI.error("Lane '#{lane}' failed: #{exception.message}")
+  end
+end
+
+# ============================================
+# HELPER METHODS
+# ============================================
+
+def generate_release_notes
+  # Get the latest commit message
+  commit_message = last_git_commit[:message]
+  
+  # Get changelog from recent commits
+  changelog = changelog_from_git_commits(
+    commits_count: 10,
+    pretty: "- %s",
+    date_format: "short"
+  )
+  
+  <<~NOTES
+    Build: #{get_version_name} (#{get_version_code})
+    Branch: #{git_branch}
+    Commit: #{commit_message}
+    
+    Recent Changes:
+    #{changelog}
+  NOTES
+end
+
+def get_version_name
+  # Extract version from build.gradle.kts
+  gradle_file = File.read("app/build.gradle.kts")
+  version_match = gradle_file.match(/versionName\s*=\s*"([^"]+)"/)
+  version_match ? version_match[1] : "1.0.0"
+end
+
+def get_version_code
+  # Extract version code from build.gradle.kts
+  gradle_file = File.read("app/build.gradle.kts")
+  code_match = gradle_file.match(/versionCode\s*=\s*(\d+)/)
+  code_match ? code_match[1].to_i : 1
+end

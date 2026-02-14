@@ -1,0 +1,256 @@
+%% Mobile App Architecture
+%% Multi-Tenant Android Creator Platform
+
+graph TB
+    subgraph "Presentation Layer"
+        subgraph "UI Components"
+            SCREENS["📱 Screens"]
+            UI_COMP["🧩 UI Components"]
+            THEME["🎨 Theme System"]
+        end
+        
+        subgraph "Screens"
+            SPLASH["Splash Screen<br/>Dynamic Branding"]
+            HOME["Home Screen<br/>Content Feed"]
+            CONTENT["Content Detail<br/>Player/Viewer"]
+            PAYMENT["Payment Screen<br/>MPesa Integration"]
+            AUTH_S["Auth Screens<br/>Login/Register"]
+            PROFILE["Profile Screen"]
+        end
+        
+        subgraph "Navigation"
+            NAV_GRAPH["Navigation Graph<br/>Jetpack Navigation"]
+            DEEP_LINK["Deep Link Handler<br/>Tenant Resolution"]
+        end
+    end
+
+    subgraph "Domain Layer"
+        subgraph "Use Cases"
+            UC_AUTH["🔐 Auth Use Cases"]
+            UC_CONTENT["📄 Content Use Cases"]
+            UC_PAYMENT["💳 Payment Use Cases"]
+            UC_TENANT["🏢 Tenant Use Cases"]
+        end
+        
+        subgraph "Models"
+            MODEL_USER["User Model"]
+            MODEL_CONTENT["Content Model"]
+            MODEL_TENANT["Tenant Config Model"]
+            MODEL_PAYMENT["Payment Model"]
+        end
+        
+        subgraph "Repository Interfaces"
+            REPO_AUTH["IAuthRepository"]
+            REPO_CONTENT["IContentRepository"]
+            REPO_TENANT["ITenantRepository"]
+            REPO_PAYMENT["IPaymentRepository"]
+        end
+    end
+
+    subgraph "Data Layer"
+        subgraph "Remote Data Sources"
+            API_CLIENT["🌐 API Client<br/>Retrofit/OkHttp"]
+            API_AUTH["Auth API"]
+            API_CONTENT["Content API"]
+            API_PAYMENT["Payment API"]
+            API_TENANT["Tenant API"]
+        end
+        
+        subgraph "Local Data Sources"
+            ROOM["🗄️ Room Database"]
+            DATASTORE["📦 DataStore<br/>Preferences"]
+            FILE_CACHE["💾 File Cache<br/>ExoPlayer Cache"]
+        end
+        
+        subgraph "Repository Implementations"
+            REPO_AUTH_IMPL["AuthRepositoryImpl"]
+            REPO_CONTENT_IMPL["ContentRepositoryImpl"]
+            REPO_TENANT_IMPL["TenantRepositoryImpl"]
+            REPO_PAYMENT_IMPL["PaymentRepositoryImpl"]
+        end
+        
+        subgraph "Data Models"
+            DTO["DTOs / Entities"]
+            ENTITY["Database Entities"]
+        end
+    end
+
+    subgraph "Core Layer"
+        subgraph "Networking"
+            HTTP_CLIENT["HTTP Client"]
+            AUTH_INTERCEPTOR["Auth Interceptor<br/>JWT Attachment"]
+            TENANT_INTERCEPTOR["Tenant Interceptor<br/>X-Tenant-ID"]
+            RETRY_POLICY["Retry Policy"]
+        end
+        
+        subgraph "Security"
+            ENCRYPT["🔒 Encryption<br/>EncryptedSharedPreferences"]
+            CERT_PINNING["📌 Certificate Pinning"]
+            ROOT_DETECTION["🛡️ Root Detection"]
+        end
+        
+        subgraph "Utilities"
+            CONNECTIVITY["📡 Connectivity Monitor"]
+            WORK_MANAGER["⚙️ WorkManager<br/>Background Tasks"]
+            NOTIFICATION["🔔 Notification Manager"]
+            IMAGE_LOADER["🖼️ Image Loader<br/>Coil"]
+        end
+    end
+
+    subgraph "Platform Integration"
+        subgraph "Android Services"
+            MEDIA_SERVICE["🎵 Media Playback Service<br/>Foreground Service"]
+            DOWNLOAD_SERVICE["⬇️ Download Service"]
+            PUSH_SERVICE["📲 Firebase Messaging Service"]
+        end
+        
+        subgraph "Native Integration"
+            EXO_PLAYER["▶️ ExoPlayer<br/>Streaming & Download"]
+            MPESA_SDK["💰 MPesa SDK<br/>STK Push"]
+            BIOMETRIC["👆 Biometric Auth"]
+            CAMERA["📷 Camera / Gallery"]
+        end
+    end
+
+    subgraph "Dependency Injection"
+        HILT["🗡️ Hilt<br/>DI Container"]
+        MODULES["App Modules<br/>Repository, API, DB"]
+    end
+
+    %% Presentation Layer Connections
+    SCREENS --> UI_COMP
+    SCREENS --> THEME
+    SCREENS --> NAV_GRAPH
+    NAV_GRAPH --> DEEP_LINK
+    
+    SPLASH --> SCREENS
+    HOME --> SCREENS
+    CONTENT --> SCREENS
+    PAYMENT --> SCREENS
+    AUTH_S --> SCREENS
+    PROFILE --> SCREENS
+
+    %% Domain Layer Connections
+    UC_AUTH --> REPO_AUTH
+    UC_CONTENT --> REPO_CONTENT
+    UC_PAYMENT --> REPO_PAYMENT
+    UC_TENANT --> REPO_TENANT
+    
+    UC_AUTH --> MODEL_USER
+    UC_CONTENT --> MODEL_CONTENT
+    UC_TENANT --> MODEL_TENANT
+    UC_PAYMENT --> MODEL_PAYMENT
+
+    %% Data Layer Connections
+    API_CLIENT --> API_AUTH
+    API_CLIENT --> API_CONTENT
+    API_CLIENT --> API_PAYMENT
+    API_CLIENT --> API_TENANT
+    
+    REPO_AUTH_IMPL --> API_AUTH
+    REPO_AUTH_IMPL --> DATASTORE
+    REPO_AUTH_IMPL --> ROOM
+    
+    REPO_CONTENT_IMPL --> API_CONTENT
+    REPO_CONTENT_IMPL --> ROOM
+    REPO_CONTENT_IMPL --> FILE_CACHE
+    
+    REPO_TENANT_IMPL --> API_TENANT
+    REPO_TENANT_IMPL --> DATASTORE
+    REPO_TENANT_IMPL --> ROOM
+    
+    REPO_PAYMENT_IMPL --> API_PAYMENT
+    REPO_PAYMENT_IMPL --> DATASTORE
+    
+    REPO_AUTH_IMPL --> DTO
+    REPO_CONTENT_IMPL --> DTO
+    REPO_TENANT_IMPL --> DTO
+    REPO_PAYMENT_IMPL --> DTO
+    
+    ROOM --> ENTITY
+
+    %% Interface Implementation
+    REPO_AUTH --> REPO_AUTH_IMPL
+    REPO_CONTENT --> REPO_CONTENT_IMPL
+    REPO_TENANT --> REPO_TENANT_IMPL
+    REPO_PAYMENT --> REPO_PAYMENT_IMPL
+
+    %% Core Layer Connections
+    HTTP_CLIENT --> AUTH_INTERCEPTOR
+    HTTP_CLIENT --> TENANT_INTERCEPTOR
+    HTTP_CLIENT --> RETRY_POLICY
+    
+    API_CLIENT --> HTTP_CLIENT
+    API_CLIENT --> CONNECTIVITY
+    
+    REPO_AUTH_IMPL --> ENCRYPT
+    REPO_CONTENT_IMPL --> WORK_MANAGER
+    
+    %% Platform Integration
+    CONTENT --> EXO_PLAYER
+    MEDIA_SERVICE --> EXO_PLAYER
+    DOWNLOAD_SERVICE --> WORK_MANAGER
+    PUSH_SERVICE --> NOTIFICATION
+    PAYMENT --> MPESA_SDK
+    
+    REPO_CONTENT_IMPL --> DOWNLOAD_SERVICE
+
+    %% DI
+    HILT --> MODULES
+    MODULES -.->|Inject| SCREENS
+    MODULES -.->|Inject| UC_AUTH
+    MODULES -.->|Inject| REPO_AUTH_IMPL
+    MODULES -.->|Inject| API_CLIENT
+    MODULES -.->|Inject| ROOM
+
+    %% Tenant Configuration Flow
+    subgraph "Tenant Configuration Loading"
+        T1["App Launch"]
+        T2["Check Deep Link /<br/>QR Code /<br/>Manual Entry"]
+        T3["Fetch Tenant Config<br/>from API"]
+        T4["Cache Config<br/>DataStore"]
+        T5["Apply Theme /<br/>Colors /<br/>Branding"]
+        T6["Load Content"]
+    end
+    
+    T1 --> T2
+    T2 --> T3
+    T3 --> T4
+    T4 --> T5
+    T5 --> T6
+    
+    T3 -.->|Uses| UC_TENANT
+    T5 -.->|Updates| THEME
+
+    %% Offline Support
+    subgraph "Offline Support Strategy"
+        OFF1["Check Network"]
+        OFF2["Serve from Cache"]
+        OFF3["Queue Actions"]
+        OFF4["Sync When Online"]
+    end
+    
+    CONNECTIVITY --> OFF1
+    OFF1 -->|Offline| OFF2
+    OFF1 -->|Online| OFF4
+    OFF2 --> OFF3
+    USER_ACTION["User Action"] --> OFF3
+    OFF3 --> WORK_MANAGER
+    WORK_MANAGER --> OFF4
+
+    %% Styling
+    classDef presentation fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef domain fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef data fill:#fff8e1,stroke:#f57f17,stroke-width:2px
+    classDef core fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef platform fill:#ffccbc,stroke:#bf360c,stroke-width:2px
+    classDef di fill:#e0f2f1,stroke:#004d40,stroke-width:2px
+    classDef flow fill:#fafafa,stroke:#424242,stroke-width:1px
+
+    class SCREENS,UI_COMP,THEME,SPLASH,HOME,CONTENT,PAYMENT,AUTH_S,PROFILE,NAV_GRAPH,DEEP_LINK presentation
+    class UC_AUTH,UC_CONTENT,UC_PAYMENT,UC_TENANT,MODEL_USER,MODEL_CONTENT,MODEL_TENANT,MODEL_PAYMENT,REPO_AUTH,REPO_CONTENT,REPO_TENANT,REPO_PAYMENT domain
+    class API_CLIENT,API_AUTH,API_CONTENT,API_PAYMENT,API_TENANT,ROOM,DATASTORE,FILE_CACHE,REPO_AUTH_IMPL,REPO_CONTENT_IMPL,REPO_TENANT_IMPL,REPO_PAYMENT_IMPL,DTO,ENTITY data
+    class HTTP_CLIENT,AUTH_INTERCEPTOR,TENANT_INTERCEPTOR,RETRY_POLICY,ENCRYPT,CERT_PINNING,ROOT_DETECTION,CONNECTIVITY,WORK_MANAGER,NOTIFICATION,IMAGE_LOADER core
+    class MEDIA_SERVICE,DOWNLOAD_SERVICE,PUSH_SERVICE,EXO_PLAYER,MPESA_SDK,BIOMETRIC,CAMERA platform
+    class HILT,MODULES di
+    class T1,T2,T3,T4,T5,T6,OFF1,OFF2,OFF3,OFF4,USER_ACTION flow

@@ -1,0 +1,152 @@
+%% Data Flow Diagram
+%% Multi-Tenant Android Creator Platform
+
+sequenceDiagram
+    autonumber
+    participant C as 📱 Android App
+    participant CDN as 📦 CDN
+    participant GW as 🚪 API Gateway
+    participant AUTH as 🔐 Auth Service
+    participant SVC as 📄 Content Service
+    participant PAY as 💳 Payment Service
+    participant QUEUE as 📨 RabbitMQ
+    participant DB as 🗄️ PostgreSQL
+    participant CACHE as ⚡ Redis
+    participant STORAGE as 🪣 Object Storage
+    participant MPESA as 💰 MPesa API
+
+    %% Authentication Flow
+    rect rgb(225, 245, 254)
+        Note over C,DB: Authentication Flow
+        C->>+GW: POST /auth/phone/send-otp<br/>{phone, tenant_id}
+        GW->>GW: Validate tenant
+        GW->>+AUTH: Forward request
+        AUTH->>CACHE: Check rate limit
+        AUTH->>DB: Create OTP record
+        AUTH->>C: SMS sent (via SMS gateway)
+        deactivate AUTH
+        
+        C->>+GW: POST /auth/phone/verify<br/>{phone, otp}
+        GW->>+AUTH: Forward request
+        AUTH->>DB: Verify OTP
+        AUTH->>DB: Get or create user
+        AUTH->>CACHE: Store session
+        AUTH-->>-GW: JWT tokens {access, refresh}
+        GW-->>-C: 200 OK + Tokens
+    end
+
+    %% Tenant Configuration Flow
+    rect rgb(255, 243, 224)
+        Note over C,CACHE: Tenant Configuration Loading
+        C->>+GW: GET /tenant/config<br/>Header: X-Tenant-ID
+        GW->>GW: Extract tenant context
+        GW->>+SVC: Get tenant config
+        SVC->>CACHE: Check cache
+        CACHE-->>SVC: Cache miss
+        SVC->>DB: Fetch tenant config
+        DB-->>SVC: Config data
+        SVC->>CACHE: Cache config (1hr TTL)
+        SVC-->>-GW: Tenant configuration
+        GW-->>-C: 200 OK + Config JSON
+        C->>C: Apply branding & theme
+    end
+
+    %% Content Browsing Flow
+    rect rgb(232, 245, 233)
+        Note over C,STORAGE: Content Discovery & Streaming
+        C->>+GW: GET /content?page=1&limit=20<br/>Header: Authorization
+        GW->>GW: Validate JWT & tenant
+        GW->>+SVC: Forward request
+        SVC->>CACHE: Check content list cache
+        SVC->>DB: Query content<br/>RLS: tenant_id = current_tenant
+        DB-->>SVC: Content metadata list
+        SVC-->>-GW: Paginated results
+        GW-->>-C: 200 OK + Content list
+        
+        C->>+CDN: GET /stream/content/:id<br/>Signed URL
+        CDN->>CDN: Check cache
+        CDN->>+STORAGE: Fetch from origin
+        STORAGE-->>-CDN: Content file
+        CDN-->>-C: Stream response
+    end
+
+    %% Content Upload Flow
+    rect rgb(255, 248, 225)
+        Note over C,QUEUE: Content Upload Flow
+        C->>+GW: POST /content/upload-url<br/>{filename, size, type}
+        GW->>+SVC: Request pre-signed URL
+        SVC->>DB: Check quota limits
+        SVC->>STORAGE: Generate pre-signed URL
+        STORAGE-->>SVC: Upload URL
+        SVC-->>-GW: {upload_url, content_id}
+        GW-->>-C: 200 OK
+        
+        C->>+STORAGE: PUT /content/:id<br/>Direct upload
+        STORAGE-->>-C: 200 OK
+        STORAGE->>SVC: Webhook: upload complete
+        SVC->>DB: Update content status
+        SVC->>QUEUE: Publish: content.processing
+        
+        QUEUE->>QUEUE: Process video/audio<br/>Generate thumbnails
+        QUEUE->>STORAGE: Store derivatives
+        QUEUE->>DB: Update metadata
+    end
+
+    %% Payment Flow
+    rect rgb(252, 228, 236)
+        Note over C,MPESA: MPesa STK Push Payment
+        C->>+GW: POST /payments/stk-push<br/>{amount, phone, content_id}
+        GW->>+PAY: Initiate payment
+        PAY->>DB: Create pending transaction
+        PAY->>MPESA: STK Push request
+        MPESA-->>PAY: Request accepted
+        PAY-->>-GW: {transaction_id, status}
+        GW-->>-C: 200 OK - Pending
+        
+        MPESA->>MPESA: Send STK prompt to user
+        Note over C,MPESA: User enters PIN on phone
+        
+        MPESA->>+PAY: Webhook: Payment confirmed
+        PAY->>DB: Update transaction status
+        PAY->>CACHE: Update subscription
+        PAY->>QUEUE: Publish: payment.success
+        PAY-->>-MPESA: 200 OK
+        
+        QUEUE->>C: Push notification
+        C->>C: Unlock premium content
+    end
+
+    %% Background Processing
+    rect rgb(224, 242, 241)
+        Note over QUEUE,STORAGE: Background Job Processing
+        QUEUE->>QUEUE: Consume messages
+        
+        alt Content Processing
+            QUEUE->>STORAGE: Fetch uploaded file
+            QUEUE->>QUEUE: Transcode video<br/>Generate thumbnails<br/>Extract metadata
+            QUEUE->>STORAGE: Store processed files
+            QUEUE->>DB: Update content status
+        end
+        
+        alt Notification
+            QUEUE->>QUEUE: Send push notification
+            QUEUE->>C: FCM/APNs delivery
+        end
+        
+        alt Analytics
+            QUEUE->>DB: Aggregate events
+            QUEUE->>DB: Update creator stats
+        end
+    end
+
+    %% Cache Invalidation
+    rect rgb(243, 229, 245)
+        Note over DB,CACHE: Cache Invalidation Patterns
+        DB->>DB: Content updated
+        DB->>SVC: Trigger event
+        SVC->>CACHE: Invalidate: content:list:*
+        SVC->>CACHE: Update: content:{id}
+        
+        SVC->>QUEUE: Publish: cache.invalidate
+        QUEUE->>CACHE: Broadcast invalidation
+    end

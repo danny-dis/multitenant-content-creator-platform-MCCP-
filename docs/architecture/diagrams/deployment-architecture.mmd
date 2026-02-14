@@ -1,0 +1,238 @@
+%% Deployment Architecture
+%% Multi-Tenant Android Creator Platform - Production Environment
+
+graph TB
+    subgraph "DNS & Edge"
+        ROUTE53["🌐 Route 53<br/>DNS Management"]
+        CLOUDFLARE["☁️ Cloudflare<br/>CDN + WAF"]
+    end
+
+    subgraph "AWS / Cloud Region"
+        subgraph "Availability Zone A"
+            subgraph "EKS Cluster - Node Group A"
+                POD1["Pod: API-Gateway"]
+                POD2["Pod: Auth-Service"]
+                POD3["Pod: Content-Service"]
+                HPA1["Horizontal Pod Autoscaler<br/>Min: 3, Max: 20"]
+            end
+            
+            subgraph "Stateful Workloads"
+                PG_PRIMARY[("🗄️ PostgreSQL<br/>Primary")]
+                REDIS_MASTER[("⚡ Redis<br/>Master")]
+            end
+        end
+        
+        subgraph "Availability Zone B"
+            subgraph "EKS Cluster - Node Group B"
+                POD4["Pod: Payment-Service"]
+                POD5["Pod: Notification-Service"]
+                POD6["Pod: Background Workers"]
+                HPA2["Horizontal Pod Autoscaler<br/>Min: 3, Max: 20"]
+            end
+            
+            subgraph "Read Replicas"
+                PG_REPLICA1[("🗄️ PostgreSQL<br/>Replica 1")]
+                REDIS_REPLICA1[("⚡ Redis<br/>Replica")]
+            end
+        end
+        
+        subgraph "Availability Zone C"
+            subgraph "EKS Cluster - Node Group C"
+                POD7["Pod: Analytics-Service"]
+                POD8["Pod: Search-Service"]
+                POD9["Pod: Content-Processor"]
+            end
+            
+            subgraph "Additional Replicas"
+                PG_REPLICA2[("🗄️ PostgreSQL<br/>Replica 2")]
+                REDIS_REPLICA2[("⚡ Redis<br/>Replica")]
+            end
+        end
+        
+        subgraph "Load Balancing"
+            ALB["⚖️ Application Load Balancer"]
+            NLB["⚖️ Network Load Balancer<br/>TCP Traffic"]
+        end
+        
+        subgraph "Storage Layer"
+            S3["🪣 S3 Buckets"]
+            EFS["📁 EFS<br/>Shared File System"]
+        end
+        
+        subgraph "Caching"
+            ELASTICACHE[("ElastiCache<br/>Redis Cluster")]
+            CLOUDFRONT["📦 CloudFront<br/>CDN Distribution"]
+        end
+        
+        subgraph "Messaging"
+            MQ[("Amazon MQ<br/>RabbitMQ")]
+            SNS["📨 SNS<br/>Notifications"]
+            SQS["📨 SQS<br/>Queues"]
+        end
+    end
+
+    subgraph "Monitoring & Operations"
+        CLOUDWATCH["☁️ CloudWatch<br/>Metrics & Logs"]
+        XRAY["🔬 X-Ray<br/>Distributed Tracing"]
+        PROMETHEUS["📊 Prometheus<br/>Metrics Collection"]
+        GRAFANA["📈 Grafana<br/>Dashboards"]
+        PAGERDUTY["🚨 PagerDuty<br/>Alerting"]
+    end
+
+    subgraph "Security"
+        WAF["🛡️ AWS WAF"]
+        SHIELD["🛡️ AWS Shield<br/>DDoS Protection"]
+        KMS["🔐 AWS KMS<br/>Key Management"]
+        SECRETS["🔒 Secrets Manager"]
+        IAM["👤 IAM<br/>Access Control"]
+    end
+
+    subgraph "CI/CD Pipeline"
+        GITHUB["📁 GitHub<br/>Source Control"]
+        ACTIONS["🔄 GitHub Actions<br/>CI/CD"]
+        ECR["📦 ECR<br/>Container Registry"]
+        ARGO["☸️ ArgoCD<br/>GitOps"]
+    end
+
+    subgraph "Backup & DR"
+        S3_BACKUP["💾 S3 Backup Bucket<br/>Cross-Region"]
+        SNAPSHOTS["📸 RDS Snapshots"]
+        REPLICA_REGION[("🌍 DR Region<br/>Read Replica")]
+    end
+
+    %% Traffic Flow
+    INTERNET["🌍 Internet"] --> ROUTE53
+    ROUTE53 --> CLOUDFLARE
+    CLOUDFLARE --> WAF
+    WAF --> SHIELD
+    SHIELD --> ALB
+    ALB --> NLB
+    
+    NLB --> POD1
+    NLB --> POD2
+    NLB --> POD3
+    NLB --> POD4
+    NLB --> POD5
+    NLB --> POD6
+    NLB --> POD7
+    NLB --> POD8
+    NLB --> POD9
+
+    %% Pod scaling
+    HPA1 -.->|Manages| POD1
+    HPA1 -.->|Manages| POD2
+    HPA1 -.->|Manages| POD3
+    HPA2 -.->|Manages| POD4
+    HPA2 -.->|Manages| POD5
+    HPA2 -.->|Manages| POD6
+
+    %% Database connections
+    POD1 -->|Write| PG_PRIMARY
+    POD2 -->|Write| PG_PRIMARY
+    POD3 -->|Read| PG_REPLICA1
+    POD3 -->|Read| PG_REPLICA2
+    POD4 -->|Write| PG_PRIMARY
+    POD5 -->|Read| PG_REPLICA1
+    POD6 -->|Read| PG_REPLICA2
+    POD7 -->|Read| PG_REPLICA1
+    POD8 -->|Read| PG_REPLICA2
+    
+    PG_PRIMARY -.->|Replication| PG_REPLICA1
+    PG_PRIMARY -.->|Replication| PG_REPLICA2
+    PG_PRIMARY -.->|Cross-Region| REPLICA_REGION
+
+    %% Cache connections
+    POD1 --> ELASTICACHE
+    POD2 --> ELASTICACHE
+    POD3 --> ELASTICACHE
+    POD4 --> ELASTICACHE
+    
+    ELASTICACHE --> REDIS_MASTER
+    REDIS_MASTER -.->|Replication| REDIS_REPLICA1
+    REDIS_MASTER -.->|Replication| REDIS_REPLICA2
+
+    %% Storage connections
+    POD3 -->|Upload/Download| S3
+    POD6 -->|Process| S3
+    POD9 -->|Generate thumbnails| S3
+    S3 --> CLOUDFRONT
+    CLOUDFRONT --> INTERNET
+    
+    S3 -->|Lifecycle| S3_BACKUP
+    S3 -.->|Archive| GLACIER["❄️ S3 Glacier"]
+
+    %% File system
+    POD6 -->|Temp files| EFS
+    POD9 -->|Temp files| EFS
+
+    %% Messaging
+    POD2 -->|Events| MQ
+    POD3 -->|Jobs| MQ
+    POD4 -->|Payments| MQ
+    POD6 -->|Consume| MQ
+    POD9 -->|Consume| MQ
+    
+    MQ -->|Notifications| SNS
+    SNS -->|Email/SMS| EXTERN["📱 External Services"]
+    MQ -->|Queue| SQS
+
+    %% Secrets and security
+    POD1 --> SECRETS
+    POD2 --> SECRETS
+    POD3 --> SECRETS
+    POD4 --> SECRETS
+    SECRETS --> KMS
+    
+    IAM -.->|Controls| POD1
+    IAM -.->|Controls| POD2
+    IAM -.->|Controls| S3
+    IAM -.->|Controls| PG_PRIMARY
+
+    %% Monitoring
+    POD1 -->|Metrics| CLOUDWATCH
+    POD2 -->|Metrics| CLOUDWATCH
+    POD3 -->|Metrics| CLOUDWATCH
+    POD1 -->|Traces| XRAY
+    POD2 -->|Traces| XRAY
+    
+    CLOUDWATCH -->|Streams| PROMETHEUS
+    PROMETHEUS --> GRAFANA
+    CLOUDWATCH -->|Alerts| PAGERDUTY
+    GRAFANA -->|Alerts| PAGERDUTY
+
+    %% CI/CD
+    GITHUB --> ACTIONS
+    ACTIONS -->|Build & Test| ECR
+    ECR -->|Deploy| ARGO
+    ARGO -->|Sync| POD1
+    ARGO -->|Sync| POD2
+    ARGO -->|Sync| POD3
+
+    %% Backup
+    PG_PRIMARY -->|Automated| SNAPSHOTS
+    SNAPSHOTS --> S3_BACKUP
+    REDIS_MASTER -->|RDB| S3_BACKUP
+    EFS -->|Backup| S3_BACKUP
+
+    %% Styling
+    classDef dns fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef compute fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef storage fill:#fff8e1,stroke:#f57f17,stroke-width:2px
+    classDef data fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef network fill:#ffccbc,stroke:#bf360c,stroke-width:2px
+    classDef security fill:#fce4ec,stroke:#880e4f,stroke-width:2px
+    classDef monitoring fill:#e0f2f1,stroke:#004d40,stroke-width:2px
+    classDef cicd fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef backup fill:#fafafa,stroke:#424242,stroke-width:2px
+    classDef internet fill:#e3f2fd,stroke:#0d47a1,stroke-width:3px
+
+    class ROUTE53,CLOUDFLARE dns
+    class POD1,POD2,POD3,POD4,POD5,POD6,POD7,POD8,POD9,HPA1,HPA2 compute
+    class S3,S3_BACKUP,EFS,GLACIER storage
+    class PG_PRIMARY,PG_REPLICA1,PG_REPLICA2,REPLICA_REGION,REDIS_MASTER,REDIS_REPLICA1,REDIS_REPLICA2,ELASTICACHE data
+    class ALB,NLB,CLOUDFRONT,MQ,SNS,SQS network
+    class WAF,SHIELD,KMS,SECRETS,IAM security
+    class CLOUDWATCH,XRAY,PROMETHEUS,GRAFANA,PAGERDUTY monitoring
+    class GITHUB,ACTIONS,ECR,ARGO cicd
+    class SNAPSHOTS backup
+    class INTERNET internet

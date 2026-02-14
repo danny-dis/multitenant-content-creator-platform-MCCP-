@@ -1,0 +1,91 @@
+collector:
+  zookeeper:
+    connect-timeout: 5s
+    operation-timeout: 5s
+  health-check-v1:
+    enabled: true
+  health-check-v2:
+    enabled: true
+  grpc:
+    host-port: 14250
+    max-msg-size: 4194304
+  http:
+    host-port: 14268
+  sampling:
+    strategies-file: /etc/jaeger/sampling-strategies.json
+    strategies-file-refresh-interval: 1s
+
+query:
+  base-path: /jaeger
+  grpc:
+    host-port: 16685
+  http:
+    host-port: 16686
+
+agent:
+  host-port: 6831
+  thrift:
+    compact:
+      host-port: 6831
+    binary:
+      host-port: 6832
+  max-traces-per-process: 100000
+  reporter:
+    log-spans: true
+    queue-size: 100000
+    flush-interval: 10s
+    collector-endpoints: http://jaeger-collector:14268/api/traces
+  sampling:
+    strategies-file: /etc/jaeger/sampling-strategies.json
+
+span-storage:
+  type: badger
+
+storage:
+  badger:
+    ephemeral: false
+    path: /var/lib/jaeger/data
+    metrics:
+      enabled: true
+    maintenance:
+      cycle-metadata: 1h
+      cycle-compact: 12h
+    span-store-ttl: 72h
+    index-update-in-batches: true
+
+  elasticsearch:
+    server-urls:
+      - https://elasticsearch.mcccp.com:9200
+    username: ${ELASTICSEARCH_USERNAME}
+    password: ${ELASTICSEARCH_PASSWORD}
+    index-prefix: jaeger
+    shards: 5
+    replicas: 1
+    bulk_size: 5000000
+    timeout: 30s
+    max-span-age: 72h
+    use-aliases: false
+    archive:
+      enabled: true
+      server-urls:
+        - https://elasticsearch-archive.mcccp.com:9200
+
+ingester:
+  collector:
+    host-port: 14250
+    max-traces-per-process: 100000
+    reporter:
+      queue-size: 100000
+      flush-interval: 10s
+  indexer:
+    kafka:
+      brokers:
+        - kafka.mcccp.com:9092
+      topic: jaeger-spans
+      consumer-group: jaeger-ingester
+    span-store-ttl: 72h
+  dependency:
+    storage:
+      type: elasticsearch
+
+version: latest

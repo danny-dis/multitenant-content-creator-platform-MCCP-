@@ -1,0 +1,140 @@
+%% Multi-Tenant Data Isolation Architecture
+%% Shared Database with Row-Level Security (RLS)
+
+graph TB
+    subgraph "Request Flow"
+        CLIENT["📱 Client Request<br/>JWT + X-Tenant-ID Header"]
+        GW["🚪 API Gateway"]
+        MID["🔧 Tenant Middleware"]
+    end
+
+    subgraph "Application Layer"
+        AUTH["🔐 Auth Service"]
+        CONTENT["📄 Content Service"]
+        PAYMENT["💳 Payment Service"]
+        TENANT["🏢 Tenant Service"]
+    end
+
+    subgraph "Database Layer - PostgreSQL"
+        subgraph "Connection Pool"
+            CP[("PgBouncer<br/>Connection Pool")]
+        end
+        
+        subgraph "RLS Enforcement"
+            SET_TENANT["SET app.current_tenant = ?"]
+            POLICY_CHECK["🛡️ RLS Policy Check"]
+        end
+        
+        subgraph "Schema: public"
+            TABLE_TENANTS["🏢 tenants<br/>Platform metadata"]
+            TABLE_USERS["👤 users<br/>RLS: tenant_id"]
+            TABLE_CONTENT["📄 content<br/>RLS: tenant_id"]
+            TABLE_PAYMENTS["💳 payments<br/>RLS: tenant_id"]
+            TABLE_SUBS["⭐ subscriptions<br/>RLS: tenant_id"]
+        end
+        
+        subgraph "RLS Policies"
+            POLICY1["Policy: tenant_isolation<br/>USING (tenant_id = current_setting('app.current_tenant')::UUID)"]
+            POLICY2["Policy: creator_access<br/>USING (creator_id = current_user_id() OR<br/>tenant_id = current_setting('app.current_tenant')::UUID)"]
+            POLICY3["Policy: subscriber_access<br/>USING (EXISTS (SELECT 1 FROM subscriptions...))"]
+        end
+    end
+
+    subgraph "Data Isolation Levels"
+        subgraph "Strict Isolation"
+            SCHEMA_A["Schema: tenant_a"]
+            SCHEMA_B["Schema: tenant_b"]
+        end
+        
+        subgraph "Logical Isolation (Primary)"
+            ROW_A1["Row: tenant=AAA<br/>Content: Video A"]
+            ROW_A2["Row: tenant=AAA<br/>Content: Audio B"]
+            ROW_B1["Row: tenant=BBB<br/>Content: PDF C"]
+            ROW_B2["Row: tenant=BBB<br/>Content: Video D"]
+        end
+    end
+
+    subgraph "Cache Isolation"
+        REDIS[("Redis Cache")]
+        NS_A["Namespace: tenant:AAA:*"]
+        NS_B["Namespace: tenant:BBB:*"]
+    end
+
+    subgraph "Storage Isolation"
+        S3[("Object Storage")]
+        BUCKET_A["Bucket/Prefix: content/AAA/*"]
+        BUCKET_B["Bucket/Prefix: content/BBB/*"]
+    end
+
+    %% Request flow
+    CLIENT -->|"1. Request with JWT<br/>Claims: {user_id, tenant_id, roles}"| GW
+    GW -->|"2. Validate JWT"| GW
+    GW -->|"3. Extract tenant_id<br/>from JWT or header"| MID
+    MID -->|"4. Add tenant context<br/>to request"| AUTH
+    MID -->|"4. Add tenant context"| CONTENT
+    MID -->|"4. Add tenant context"| PAYMENT
+    MID -->|"4. Add tenant context"| TENANT
+
+    %% Database flow
+    AUTH -->|"5. Query with<br/>tenant context"| CP
+    CONTENT -->|"5. Query with<br/>tenant context"| CP
+    PAYMENT -->|"5. Query with<br/>tenant context"| CP
+    TENANT -->|"5. Query with<br/>tenant context"| CP
+    
+    CP -->|"6. Execute<br/>SET app.current_tenant"| SET_TENANT
+    SET_TENANT -->|"7. All queries<br/>filtered by RLS"| POLICY_CHECK
+    
+    POLICY_CHECK -->|"8. Enforce policy"| TABLE_TENANTS
+    POLICY_CHECK -->|"8. Enforce policy"| TABLE_USERS
+    POLICY_CHECK -->|"8. Enforce policy"| TABLE_CONTENT
+    POLICY_CHECK -->|"8. Enforce policy"| TABLE_PAYMENTS
+    POLICY_CHECK -->|"8. Enforce policy"| TABLE_SUBS
+
+    %% Policy definitions
+    POLICY1 -.->|"Applies to"| TABLE_CONTENT
+    POLICY1 -.->|"Applies to"| TABLE_USERS
+    POLICY2 -.->|"Applies to"| TABLE_CONTENT
+    POLICY3 -.->|"Applies to"| TABLE_CONTENT
+
+    %% Data isolation visualization
+    TABLE_CONTENT -.->|"Tenant A sees only"| ROW_A1
+    TABLE_CONTENT -.->|"Tenant A sees only"| ROW_A2
+    TABLE_CONTENT -.->|"Tenant B sees only"| ROW_B1
+    TABLE_CONTENT -.->|"Tenant B sees only"| ROW_B2
+
+    %% Cache isolation
+    CONTENT -->|"Cache with<br/>namespace"| REDIS
+    REDIS -->|"Isolated keys"| NS_A
+    REDIS -->|"Isolated keys"| NS_B
+
+    %% Storage isolation
+    CONTENT -->|"Store with<br/>tenant prefix"| S3
+    S3 -->|"Tenant A content"| BUCKET_A
+    S3 -->|"Tenant B content"| BUCKET_B
+
+    %% Legend
+    subgraph "Isolation Strategy Legend"
+        LEGEND1["🔴 Strict: Separate schemas<br/>Financial data, user profiles"]
+        LEGEND2["🟡 Logical: RLS on shared tables<br/>Content, analytics, logs"]
+        LEGEND3["🟢 Cached: Namespaced keys<br/>Configuration, sessions"]
+        LEGEND4["🔵 Storage: Path prefix<br/>Files, assets"]
+    end
+
+    %% Styling
+    classDef requestFlow fill:#e1f5fe,stroke:#01579b,stroke-width:3px
+    classDef appLayer fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef dbLayer fill:#fff8e1,stroke:#f57f17,stroke-width:2px
+    classDef rls fill:#ffccbc,stroke:#bf360c,stroke-width:2px
+    classDef isolation fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef cache fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef storage fill:#e0f2f1,stroke:#004d40,stroke-width:2px
+    classDef legend fill:#fafafa,stroke:#424242,stroke-width:1px
+
+    class CLIENT,GW,MID requestFlow
+    class AUTH,CONTENT,PAYMENT,TENANT appLayer
+    class CP,TABLE_TENANTS,TABLE_USERS,TABLE_CONTENT,TABLE_PAYMENTS,TABLE_SUBS dbLayer
+    class SET_TENANT,POLICY_CHECK,POLICY1,POLICY2,POLICY3 rls
+    class SCHEMA_A,SCHEMA_B,ROW_A1,ROW_A2,ROW_B1,ROW_B2 isolation
+    class REDIS,NS_A,NS_B cache
+    class S3,BUCKET_A,BUCKET_B storage
+    class LEGEND1,LEGEND2,LEGEND3,LEGEND4 legend

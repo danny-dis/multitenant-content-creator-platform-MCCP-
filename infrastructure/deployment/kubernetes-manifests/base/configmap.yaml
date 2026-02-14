@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  # Application Settings
+  APP_NAME: "MCCCP"
+  DEBUG: "false"
+  LOG_LEVEL: "info"
+  
+  # API Configuration
+  API_VERSION: "v1"
+  API_RATE_LIMIT: "1000"
+  API_TIMEOUT: "30"
+  
+  # Database
+  DATABASE_POOL_SIZE: "20"
+  DATABASE_MAX_OVERFLOW: "10"
+  DATABASE_POOL_TIMEOUT: "30"
+  
+  # Cache
+  REDIS_POOL_SIZE: "50"
+  REDIS_SOCKET_TIMEOUT: "5"
+  
+  # Storage
+  STORAGE_REGION: "us-east-1"
+  STORAGE_BUCKET: "mcccp-content"
+  STORAGE_USE_SSL: "true"
+  
+  # Feature Flags
+  ENABLE_PAYMENTS: "true"
+  ENABLE_NOTIFICATIONS: "true"
+  ENABLE_ANALYTICS: "true"
+  
+  # Security
+  CORS_ORIGINS: "https://mcccp.io,https://*.mcccp.io"
+  RATE_LIMIT_WINDOW: "60"
+  RATE_LIMIT_MAX: "100"

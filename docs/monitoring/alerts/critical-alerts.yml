@@ -1,0 +1,305 @@
+groups:
+  - name: critical-alerts
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~".*service.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Service {{ $labels.job }} is down"
+          description: "{{ $labels.job }} has been down for more than 1 minute in namespace {{ $labels.namespace }}"
+          runbook_url: "https://runbooks.mcccp.com/service-down"
+          impact: "All tenants affected - complete service unavailability"
+
+      - alert: APIHighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5..", job=~"api-gateway|auth-service|content-service"}[5m])) by (job, service)
+            /
+            sum(rate(http_requests_total{job=~"api-gateway|auth-service|content-service"}[5m])) by (job, service)
+          ) > 0.01
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "High error rate on {{ $labels.job }}"
+          description: "Error rate is {{ $value | humanizePercentage }} which exceeds 1%"
+          impact: "Users experiencing failures"
+
+      - alert: DatabaseDown
+        expr: up{job="postgres-exporter"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          team: platform
+          service: database
+        annotations:
+          summary: "Database is unreachable"
+          description: "PostgreSQL exporter is not responding"
+          impact: "All database-dependent services affected"
+
+      - alert: DatabaseConnectionPoolExhausted
+        expr: pg_stat_activity_count > 80
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+          service: database
+        annotations:
+          summary: "Database connection pool near exhaustion"
+          description: "{{ $value }} connections in use (threshold: 80)"
+          impact: "New connections will fail"
+
+      - alert: HighDatabaseLatency
+        expr: pg_stat_database_avg_query_time > 1000
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+          service: database
+        annotations:
+          summary: "Database query latency high"
+          description: "Average query time is {{ $value }}ms"
+          impact: "Slow response times for users"
+
+      - alert: RedisDown
+        expr: up{job="redis-exporter"} == 0
+        for: 30s
+        labels:
+          severity: critical
+          team: platform
+          service: cache
+        annotations:
+          summary: "Redis cache is down"
+          description: "Redis exporter not responding"
+          impact: "Cache misses causing database load"
+
+      - alert: MPesaServiceDown
+        expr: up{job="mpesa-gateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: payments
+          service: mpesa
+        annotations:
+          summary: "MPesa gateway is down"
+          description: "MPesa service not responding"
+          impact: "No payment processing possible"
+
+      - alert: MPesaHighFailureRate
+        expr: |
+          (
+            sum(rate(mpesa_transaction_total{status="failed"}[5m])) by (tenant_id)
+            /
+            sum(rate(mpesa_transaction_total[5m])) by (tenant_id)
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          team: payments
+          service: mpesa
+        annotations:
+          summary: "MPesa failure rate exceeds 5% for tenant {{ $labels.tenant_id }}"
+          description: "Failure rate is {{ $value | humanizePercentage }}"
+          impact: "Revenue loss, user dissatisfaction"
+
+      - alert: MPesaNoCallbacks
+        expr: time() - mpesa_last_callback_timestamp > 600
+        for: 2m
+        labels:
+          severity: critical
+          team: payments
+          service: mpesa
+        annotations:
+          summary: "No MPesa callbacks received for 10 minutes"
+          description: "Last callback was {{ $value }} seconds ago"
+          impact: "Transactions not being processed"
+
+      - alert: StorageUploadFailureRate
+        expr: |
+          (
+            sum(rate(storage_operation_total{operation="upload", status="failed"}[5m])) by (service)
+            /
+            sum(rate(storage_operation_total{operation="upload"}[5m])) by (service)
+          ) > 0.02
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+          service: storage
+        annotations:
+          summary: "Storage upload failure rate high"
+          description: "Upload failure rate is {{ $value | humanizePercentage }}"
+          impact: "Content creators cannot upload content"
+
+      - alert: KubernetesPodCrashLooping
+        expr: rate(kube_pod_container_status_restarts_total[15m]) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Pod {{ $labels.pod }} is crash looping"
+          description: "Container restarting at {{ $value }} times per minute"
+          impact: "Service degradation"
+
+      - alert: KubernetesNodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status!="true"} == 1
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Kubernetes node {{ $labels.node }} is not ready"
+          description: "Node condition is {{ $labels.condition }}"
+          impact: "Pod capacity reduced"
+
+      - alert: APILatencyCritical
+        expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job=~"api-.*"}[5m])) by (le, service)) > 5
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "API p99 latency critical: {{ $labels.service }}"
+          description: "p99 latency is {{ $value }}s"
+          impact: "Poor user experience"
+
+      - alert: DiskSpaceCritical
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Disk space critical on {{ $labels.instance }}"
+          description: "Only {{ $value | humanizePercentage }} remaining"
+          impact: "System may become unavailable"
+
+      - alert: MemoryCritical
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.1
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Memory critical on {{ $labels.instance }}"
+          description: "Only {{ $value | humanizePercentage }} memory available"
+          impact: "OOM kills possible"
+
+      - alert: CPUCritical
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 90
+        for: 10m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "CPU critical on {{ $labels.instance }}"
+          description: "CPU usage at {{ $value }}%"
+          impact: "System performance degraded"
+
+      - alert: TenantQuotaExceeded
+        expr: |
+          (
+            sum by (tenant_id) (rate(api_requests_total[1m]))
+            /
+            max by (tenant_id) (api_quota_limit)
+          ) > 1
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Tenant {{ $labels.tenant_id }} exceeded quota"
+          description: "API requests exceeded quota limit"
+          impact: "Tenant service throttled"
+
+      - alert: AuthenticationServiceHighLatency
+        expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket{job="auth-service"}[5m])) by (le)) > 1
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+          service: auth
+        annotations:
+          summary: "Authentication service p99 latency critical"
+          description: "p99 latency is {{ $value }}s"
+          impact: "Users cannot log in"
+
+      - alert: PaymentProcessingFailure
+        expr: |
+          (
+            sum(rate(payment_transaction_total{status="failed"}[5m])) by (payment_type)
+            /
+            sum(rate(payment_transaction_total[5m])) by (payment_type)
+          ) > 0.03
+        for: 3m
+        labels:
+          severity: critical
+          team: payments
+          service: payments
+        annotations:
+          summary: "Payment processing failure rate high"
+          description: "Failure rate is {{ $value | humanizePercentage }} for {{ $labels.payment_type }}"
+          impact: "Revenue loss"
+
+      - alert: CertificateExpiryCritical
+        expr: |
+          (min by (host) (tls_cert_not_after - time())) < 604800
+        for: 1h
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "TLS certificate expiring in less than 7 days"
+          description: "Certificate on {{ $labels.host }} expires in {{ $value | humanizeDuration }}"
+          impact: "Service outage if not renewed"
+
+      - alert: IngressCertificateExpiry
+        expr: |
+          (min by (host) (certmanager_certificate_expiry - time())) < 604800
+        for: 1h
+        labels:
+          severity: critical
+          team: security
+        annotations:
+          summary: "Ingress certificate expiring soon"
+          description: "Certificate expires in {{ $value | humanizeDuration }}"
+          impact: "HTTPS service interruption"
+
+      - alert: JaegerCollectorDown
+        expr: up{job="jaeger-collector"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Jaeger collector is down"
+          description: "Distributed tracing data not being collected"
+          impact: "Loss of trace visibility"
+
+      - alert: LokiIngestRateHigh
+        expr: rate(loki_ingester_lines_total[5m]) > 100000
+        for: 5m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Loki ingestion rate very high"
+          description: "Ingesting {{ $value }} lines/second"
+          impact: "Potential data loss, increased costs"
+
+      - alert: PrometheusTargetScrapingFailure
+        expr: up{job!="prometheus"} == 0
+        for: 3m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "Failed to scrape target {{ $labels.job }}"
+          description: "Target has been down for 3 minutes"
+          impact: "Missing monitoring data"

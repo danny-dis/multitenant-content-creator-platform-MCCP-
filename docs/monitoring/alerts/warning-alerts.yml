@@ -1,0 +1,359 @@
+groups:
+  - name: warning-alerts
+    interval: 1m
+    rules:
+      - alert: ServiceHighLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=~"api-.*"}[5m])) by (le, service)) > 2
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "High latency on {{ $labels.service }}"
+          description: "p95 latency is {{ $value }}s"
+          impact: "Degraded user experience"
+
+      - alert: APIErrorRateWarning
+        expr: |
+          (
+            sum(rate(http_requests_total{status=~"5..", job=~"api-gateway|auth-service|content-service"}[5m])) by (job)
+            /
+            sum(rate(http_requests_total{job=~"api-gateway|auth-service|content-service"}[5m])) by (job)
+          ) > 0.005
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Elevated error rate on {{ $labels.job }}"
+          description: "Error rate is {{ $value | humanizePercentage }} (warning threshold: 0.5%)"
+
+      - alert: DatabaseConnectionPoolWarning
+        expr: pg_stat_activity_count > 60
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+          service: database
+        annotations:
+          summary: "Database connection pool elevated"
+          description: "{{ $value }} connections in use (warning: 60)"
+          impact: "Approaching capacity limit"
+
+      - alert: DatabaseQueryTimeWarning
+        expr: pg_stat_database_avg_query_time > 500
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+          service: database
+        annotations:
+          summary: "Database query time elevated"
+          description: "Average query time is {{ $value }}ms"
+
+      - alert: MPesaSuccessRateWarning
+        expr: |
+          (
+            sum(rate(mpesa_transaction_total{status="success"}[5m])) by (tenant_id)
+            /
+            sum(rate(mpesa_transaction_total[5m])) by (tenant_id)
+          ) < 0.98
+        for: 15m
+        labels:
+          severity: warning
+          team: payments
+          service: mpesa
+        annotations:
+          summary: "MPesa success rate below 98% for tenant {{ $labels.tenant_id }}"
+          description: "Success rate is {{ $value | humanizePercentage }}"
+          impact: "Potential revenue impact"
+
+      - alert: MPesaLatencyWarning
+        expr: histogram_quantile(0.95, sum(rate(mpesa_callback_duration_seconds_bucket[5m])) by (le)) > 5
+        for: 10m
+        labels:
+          severity: warning
+          team: payments
+          service: mpesa
+        annotations:
+          summary: "MPesa callback latency elevated"
+          description: "p95 callback time is {{ $value }}s"
+
+      - alert: StorageFailureRateWarning
+        expr: |
+          (
+            sum(rate(storage_operation_total{status="failed"}[5m])) by (operation)
+            /
+            sum(rate(storage_operation_total[5m])) by (operation)
+          ) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+          service: storage
+        annotations:
+          summary: "Storage operation failure rate elevated"
+          description: "Failure rate is {{ $value | humanizePercentage }}"
+
+      - alert: StorageLatencyWarning
+        expr: histogram_quantile(0.95, sum(rate(storage_operation_duration_seconds_bucket[5m])) by (le, operation)) > 10
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+          service: storage
+        annotations:
+          summary: "Storage operation latency elevated"
+          description: "p95 latency for {{ $labels.operation }} is {{ $value }}s"
+
+      - alert: KubernetesPodRestartWarning
+        expr: rate(kube_pod_container_status_restarts_total[15m]) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Pod {{ $labels.pod }} restarting frequently"
+          description: "Container restarting at {{ $value }} times per minute"
+
+      - alert: KubernetesPodPending
+        expr: kube_pod_status_phase{phase="Pending"} == 1
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Pod {{ $labels.pod }} is pending"
+          description: "Pod has been pending for 5 minutes"
+          impact: "Pod cannot be scheduled"
+
+      - alert: KubernetesPersistentVolumeWarning
+        expr: kube_persistentvolumeclaim_status_phase{phase="Pending"} == 1
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "PersistentVolumeClaim pending"
+          description: "PVC {{ $labels.persistentvolumeclaim }} in namespace {{ $labels.namespace }}"
+
+      - alert: DiskSpaceWarning
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.2
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Disk space low on {{ $labels.instance }}"
+          description: "Only {{ $value | humanizePercentage }} remaining"
+
+      - alert: MemoryWarning
+        expr: (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) < 0.2
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Memory low on {{ $labels.instance }}"
+          description: "Only {{ $value | humanizePercentage }} memory available"
+
+      - alert: CPUWarning
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 15m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "CPU usage high on {{ $labels.instance }}"
+          description: "CPU usage at {{ $value }}%"
+
+      - alert: TenantQuotaWarning
+        expr: |
+          (
+            sum by (tenant_id) (rate(api_requests_total[1m]))
+            /
+            max by (tenant_id) (api_quota_limit)
+          ) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Tenant {{ $labels.tenant_id }} at 80% quota"
+          description: "API requests at {{ $value | humanizePercentage }} of quota"
+
+      - alert: AuthServiceLatencyWarning
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job="auth-service"}[5m])) by (le)) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+          service: auth
+        annotations:
+          summary: "Authentication service latency elevated"
+          description: "p95 latency is {{ $value }}s"
+
+      - alert: TokenExpirationWarning
+        expr: |
+          (
+            auth_token_expiry - time()
+          ) < 86400
+        for: 1h
+        labels:
+          severity: warning
+          team: security
+        annotations:
+          summary: "Authentication token expiring soon"
+          description: "Token expires in {{ $value | humanizeDuration }}"
+
+      - alert: PaymentSuccessRateWarning
+        expr: |
+          (
+            sum(rate(payment_transaction_total{status="success"}[5m])) by (payment_type)
+            /
+            sum(rate(payment_transaction_total[5m])) by (payment_type)
+          ) < 0.97
+        for: 15m
+        labels:
+          severity: warning
+          team: payments
+          service: payments
+        annotations:
+          summary: "Payment success rate below 97%"
+          description: "Success rate is {{ $value | humanizePercentage }}"
+
+      - alert: CertificateExpiryWarning
+        expr: |
+          (min by (host) (tls_cert_not_after - time())) < 2592000
+        for: 24h
+        labels:
+          severity: warning
+          team: security
+        annotations:
+          summary: "TLS certificate expiring in less than 30 days"
+          description: "Certificate on {{ $labels.host }} expires in {{ $value | humanizeDuration }}"
+
+      - alert: JaegerQueryLatencyWarning
+        expr: histogram_quantile(0.95, sum(rate(jaeger_query_latency_bucket[5m])) by (le)) > 5
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Jaeger query latency elevated"
+          description: "p95 query time is {{ $value }}s"
+
+      - alert: LokiQueryLatencyWarning
+        expr: histogram_quantile(0.95, sum(rate(loki_query_latency_bucket[5m])) by (le, type)) > 10
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Loki query latency elevated"
+          description: "p95 query time is {{ $value }}s for {{ $labels.type }} queries"
+
+      - alert: PrometheusRuleEvaluationWarning
+        expr: prometheus_rule_evaluation_failures > 0
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Prometheus rule evaluation failures"
+          description: "{{ $value }} rule evaluations failed"
+
+      - alert: PrometheusTSDBCheckpointWarning
+        expr: rate(prometheus_tsdb_head_chunks_created_total[5m]) > 10000
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Prometheus TDB checkpoint rate high"
+          description: "Creating {{ $value }} chunks per second"
+
+      - alert: NginxIngressHighErrorRate
+        expr: |
+          (
+            sum(rate(nginx_ingress_controller_requests{status=~"5.."}[5m])) by (ingress)
+            /
+            sum(rate(nginx_ingress_controller_requests[5m])) by (ingress)
+          ) > 0.005
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Nginx ingress error rate elevated"
+          description: "Error rate is {{ $value | humanizePercentage }} for {{ $labels.ingress }}"
+
+      - alert: NginxIngressLatencyWarning
+        expr: histogram_quantile(0.95, sum(rate(nginx_ingress_controller_request_duration_seconds_bucket[5m])) by (le, ingress)) > 3
+        for: 10m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Nginx ingress latency elevated"
+          description: "p95 latency is {{ $value }}s for {{ $labels.ingress }}"
+
+      - alert: ActiveUsersDropWarning
+        expr: |
+          (
+            sum(active_users_current)
+            /
+            sum(active_users_previous_day)
+          ) < 0.7
+        for: 30m
+        labels:
+          severity: warning
+          team: product
+        annotations:
+          summary: "Active users dropped significantly"
+          description: "Current active users are {{ $value | humanizePercentage }} of yesterday"
+
+      - alert: RevenueDropWarning
+        expr: |
+          (
+            sum(revenue_current_day)
+            /
+            sum(revenue_previous_day)
+          ) < 0.5
+        for: 1h
+        labels:
+          severity: warning
+          team: business
+        annotations:
+          summary: "Revenue dropped significantly"
+          description: "Today's revenue is {{ $value | humanizePercentage }} of yesterday"
+
+      - alert: ContentUploadRateWarning
+        expr: rate(content_uploads_total[15m]) < 10
+        for: 30m
+        labels:
+          severity: warning
+          team: product
+        annotations:
+          summary: "Content upload rate below normal"
+          description: "Upload rate is {{ $value }}/minute"
+
+      - alert: MobileAppCrashRateWarning
+        expr: firebase_crashlytics_crash_rate > 0.01
+        for: 15m
+        labels:
+          severity: warning
+          team: mobile
+        annotations:
+          summary: "Mobile app crash rate elevated"
+          description: "Crash rate is {{ $value | humanizePercentage }}"
+
+      - alert: MobileAppANRRateWarning
+        expr: firebase_crashlytics_anr_rate > 0.005
+        for: 15m
+        labels:
+          severity: warning
+          team: mobile
+        annotations:
+          summary: "Mobile app ANR rate elevated"
+          description: "ANR rate is {{ $value | humanizePercentage }}"

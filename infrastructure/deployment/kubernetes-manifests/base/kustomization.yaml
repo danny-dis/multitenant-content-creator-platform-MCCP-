@@ -1,0 +1,41 @@
+# Base kustomization for all environments
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: default
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - auth-service.yaml
+  - content-service.yaml
+  - payment-service.yaml
+  - tenant-service.yaml
+  - notification-service.yaml
+  - api-gateway.yaml
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+
+commonLabels:
+  app.kubernetes.io/part-of: mcccp
+  app.kubernetes.io/managed-by: kustomize
+
+images:
+  - name: auth-service
+    newName: registry.mcccp.io/auth-service
+  - name: content-service
+    newName: registry.mcccp.io/content-service
+  - name: payment-service
+    newName: registry.mcccp.io/payment-service
+  - name: tenant-service
+    newName: registry.mcccp.io/tenant-service
+  - name: notification-service
+    newName: registry.mcccp.io/notification-service
+
+configMapGenerator:
+  - name: app-config
+    literals:
+      - APP_ENV=production
+      - LOG_LEVEL=info
+      - API_VERSION=v1

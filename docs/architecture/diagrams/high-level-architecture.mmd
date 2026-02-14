@@ -1,0 +1,193 @@
+%% High-Level Architecture Diagram
+%% Multi-Tenant Android Creator Platform
+
+graph TB
+    subgraph "Client Layer"
+        ANDROID["📱 Android App\n(Single APK)\nKotlin/React Native"]
+        WEB["🌐 Landing Site\nNext.js + Tailwind"]
+        ADMIN["🛠️ Admin Dashboard\nInternal Tool"]
+    end
+
+    subgraph "Edge Layer"
+        DNS["🌐 DNS / Route 53"]
+        CDN["📦 CDN\nCloudFront/Cloudflare"]
+        WAF["🛡️ WAF / DDoS Protection"]
+    end
+
+    subgraph "API Gateway Layer"
+        LB["⚖️ Load Balancer\nAWS ALB / Nginx"]
+        GW["🚪 API Gateway\nKong / AWS API Gateway"]
+        subgraph "Gateway Functions"
+            RL["Rate Limiting"]
+            AUTH["JWT Validation"]
+            ROUTE["Request Routing"]
+            SSL["SSL Termination"]
+        end
+    end
+
+    subgraph "Application Services"
+        subgraph "Core Services"
+            AUTH_SVC["🔐 Auth Service\nFastAPI"]
+            CONTENT_SVC["📄 Content Service\nFastAPI"]
+            PAYMENT_SVC["💳 Payment Service\nNode.js"]
+            TENANT_SVC["🏢 Tenant Service\nFastAPI"]
+        end
+        
+        subgraph "Supporting Services"
+            NOTIFY_SVC["🔔 Notification Service\nNode.js"]
+            ANALYTICS_SVC["📊 Analytics Service\nFastAPI"]
+            SEARCH_SVC["🔍 Search Service\nElasticsearch"]
+        end
+        
+        subgraph "Background Workers"
+            PROCESSOR["⚙️ Content Processor\nFFmpeg/Workers"]
+            WEBHOOK["📡 Webhook Handler"]
+            SCHEDULER["⏰ Scheduled Tasks"]
+        end
+    end
+
+    subgraph "Integration Layer"
+        MPESA["💰 MPesa API\nSTK Push / Till / Paybill"]
+        SMS["📱 SMS Gateway\nTwilio / AfricasTalking"]
+        EMAIL["✉️ Email Service\nSendGrid / SES"]
+        OAUTH["🔑 Google OAuth"]
+    end
+
+    subgraph "Data Layer"
+        subgraph "Primary Storage"
+            PG[("🗄️ PostgreSQL\nPrimary DB\nRLS Enabled")]
+            PG_REPLICA[("🗄️ PostgreSQL\nRead Replicas")]
+        end
+        
+        subgraph "Cache & Queue"
+            REDIS[("⚡ Redis\nCache + Sessions")]
+            RABBIT[("📨 RabbitMQ\nMessage Queue")]
+        end
+        
+        subgraph "Object Storage"
+            S3[("🪣 Object Storage\nMinIO / S3")]
+            S3_GLACIER[("❄️ Archive Storage")]
+        end
+        
+        subgraph "Search & Analytics"
+            ES[("🔍 Elasticsearch")]
+            TSDB[("📈 Time-Series DB\nInflux/Prometheus")]
+        end
+    end
+
+    subgraph "DevOps & Observability"
+        K8S["☸️ Kubernetes\nEKS/GKE/AKS"]
+        MONITOR["📊 Monitoring\nPrometheus + Grafana"]
+        LOGS["📝 Logging\nELK Stack / Loki"]
+        TRACE["🔬 Tracing\nJaeger / X-Ray"]
+        VAULT["🔒 Secrets Vault\nHashiCorp Vault"]
+    end
+
+    %% Client connections
+    ANDROID -->|HTTPS / REST / WebSocket| DNS
+    WEB -->|HTTPS| DNS
+    ADMIN -->|HTTPS| DNS
+
+    %% Edge to Gateway
+    DNS --> CDN
+    CDN --> WAF
+    WAF --> LB
+    LB --> GW
+
+    %% Gateway to services
+    GW --> RL
+    GW --> AUTH
+    GW --> ROUTE
+    GW --> SSL
+    
+    ROUTE --> AUTH_SVC
+    ROUTE --> CONTENT_SVC
+    ROUTE --> PAYMENT_SVC
+    ROUTE --> TENANT_SVC
+    ROUTE --> NOTIFY_SVC
+    ROUTE --> ANALYTICS_SVC
+    ROUTE --> SEARCH_SVC
+
+    %% Service interconnections
+    AUTH_SVC --> REDIS
+    AUTH_SVC --> PG
+    
+    CONTENT_SVC --> PG
+    CONTENT_SVC --> REDIS
+    CONTENT_SVC --> S3
+    CONTENT_SVC --> RABBIT
+    CONTENT_SVC --> SEARCH_SVC
+    
+    PAYMENT_SVC --> PG
+    PAYMENT_SVC --> REDIS
+    PAYMENT_SVC --> RABBIT
+    
+    TENANT_SVC --> PG
+    TENANT_SVC --> REDIS
+    TENANT_SVC --> S3
+    
+    NOTIFY_SVC --> RABBIT
+    NOTIFY_SVC --> SMS
+    NOTIFY_SVC --> EMAIL
+    
+    ANALYTICS_SVC --> PG
+    ANALYTICS_SVC --> TSDB
+    ANALYTICS_SVC --> ES
+    
+    SEARCH_SVC --> ES
+
+    %% Background workers
+    RABBIT --> PROCESSOR
+    RABBIT --> WEBHOOK
+    RABBIT --> SCHEDULER
+    
+    PROCESSOR --> S3
+    PROCESSOR --> PG
+    
+    WEBHOOK --> MPESA
+    WEBHOOK --> PG
+    
+    PAYMENT_SVC --> MPESA
+    AUTH_SVC --> OAUTH
+
+    %% Database connections
+    PG --> PG_REPLICA
+    CONTENT_SVC -.->|Read| PG_REPLICA
+    
+    S3 --> CDN
+    S3 --> S3_GLACIER
+
+    %% DevOps connections
+    K8S -.->|Orchestrates| AUTH_SVC
+    K8S -.->|Orchestrates| CONTENT_SVC
+    K8S -.->|Orchestrates| PAYMENT_SVC
+    K8S -.->|Orchestrates| TENANT_SVC
+    
+    MONITOR -.->|Metrics| AUTH_SVC
+    MONITOR -.->|Metrics| CONTENT_SVC
+    MONITOR -.->|Metrics| PG
+    MONITOR -.->|Metrics| REDIS
+    
+    LOGS -.->|Logs| AUTH_SVC
+    LOGS -.->|Logs| CONTENT_SVC
+    
+    VAULT -.->|Secrets| AUTH_SVC
+    VAULT -.->|Secrets| PAYMENT_SVC
+    VAULT -.->|Secrets| PG
+
+    %% Styling
+    classDef clientLayer fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef edgeLayer fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef gatewayLayer fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef serviceLayer fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef dataLayer fill:#fff8e1,stroke:#f57f17,stroke-width:2px
+    classDef integrationLayer fill:#fce4ec,stroke:#880e4f,stroke-width:2px
+    classDef devopsLayer fill:#e0f2f1,stroke:#004d40,stroke-width:2px
+
+    class ANDROID,WEB,ADMIN clientLayer
+    class DNS,CDN,WAF edgeLayer
+    class LB,GW,RL,AUTH,ROUTE,SSL gatewayLayer
+    class AUTH_SVC,CONTENT_SVC,PAYMENT_SVC,TENANT_SVC,NOTIFY_SVC,ANALYTICS_SVC,SEARCH_SVC,PROCESSOR,WEBHOOK,SCHEDULER serviceLayer
+    class PG,PG_REPLICA,REDIS,RABBIT,S3,S3_GLACIER,ES,TSDB dataLayer
+    class MPESA,SMS,EMAIL,OAUTH integrationLayer
+    class K8S,MONITOR,LOGS,TRACE,VAULT devopsLayer

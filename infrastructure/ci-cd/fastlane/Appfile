@@ -1,0 +1,86 @@
+# Appfile - Application metadata for Fastlane
+# This file contains metadata used across multiple lanes
+
+# ============================================
+# APP METADATA
+# ============================================
+
+# Application package name
+package_name("com.yourcompany.creatorplatform")
+
+# Application display name
+app_name("Creator Platform")
+
+# Play Store JSON key file path
+json_key_file(ENV["PLAY_STORE_JSON_KEY_PATH"] || "fastlane/play-store-credentials.json")
+
+# ============================================
+# PATHS
+# ============================================
+
+# Path to the app's main module
+app_module_path("app")
+
+# APK output path
+apk_output_path("app/build/outputs/apk")
+
+# AAB output path  
+aab_output_path("app/build/outputs/bundle")
+
+# ============================================
+# FIREBASE CONFIGURATION
+# ============================================
+
+# Firebase App IDs for each environment
+for_platform :android do
+  # Staging environment
+  firebase_app_id_staging(ENV["FIREBASE_STAGING_APP_ID"] || "1:123456789:android:staging123")
+  
+  # Production environment
+  firebase_app_id_production(ENV["FIREBASE_PRODUCTION_APP_ID"] || "1:123456789:android:production123")
+end
+
+# ============================================
+# VERSION MANAGEMENT
+# ============================================
+
+# Version name format (used in releases)
+version_name_format("%{version} (%{build})")
+
+# Build number source (can be: git_commits, timestamp, ci_build_number)
+build_number_source(:git_commits)
+
+# ============================================
+# DEPLOYMENT CONFIGURATION
+# ============================================
+
+# Default release track
+default_release_track("internal")
+
+# Release notes language
+release_notes_language("en-US")
+
+# Metadata path for Play Store
+metadata_path("fastlane/metadata/android")
+
+# Screenshots path
+screenshots_path("fastlane/screenshots")
+
+# ============================================
+# NOTIFICATIONS
+# ============================================
+
+# Slack webhook URL
+slack_url(ENV["SLACK_WEBHOOK_URL"])
+
+# Default Slack channel
+default_slack_channel("#mobile-builds")
+
+# ============================================
+# TEAM INFORMATION
+# ============================================
+
+# Developer team ID (if using Apple Developer, kept for consistency)
+# team_id("")
+
+#itc_team_id("")

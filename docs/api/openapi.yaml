@@ -1,0 +1,1622 @@
+openapi: 3.0.3
+info:
+  title: Multi-Tenant Android Creator Platform API
+  description: |
+    Backend API for a multi-tenant platform that allows content creators to manage and monetize their Android applications.
+    
+    ## Authentication
+    This API uses Bearer JWT tokens for authentication. Include the token in the Authorization header:
+    `Authorization: Bearer <your_jwt_token>`
+    
+    ## Multi-Tenancy
+    All tenant-specific endpoints require the `X-Tenant-ID` header to identify the target tenant.
+    
+    ## Rate Limiting
+    API requests are rate limited. Check response headers for current limits.
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: api-support@example.com
+
+servers:
+  - url: https://api.example.com/api/v1
+    description: Production server
+  - url: https://staging-api.example.com/api/v1
+    description: Staging server
+
+security:
+  - BearerAuth: []
+
+paths:
+  # ==================== Tenant/Creator Management ====================
+  /tenants:
+    get:
+      summary: List all creators/tenants
+      description: Retrieve a paginated list of all content creators/tenants on the platform
+      operationId: listTenants
+      tags:
+        - Tenants
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/SearchParam'
+      responses:
+        '200':
+          description: List of tenants retrieved successfully
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+            X-RateLimit-Reset:
+              $ref: '#/components/headers/RateLimitReset'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantListResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /tenants/{tenantId}:
+    get:
+      summary: Get creator details
+      description: Retrieve detailed information about a specific tenant/creator
+      operationId: getTenant
+      tags:
+        - Tenants
+      parameters:
+        - $ref: '#/components/parameters/TenantIdParam'
+      responses:
+        '200':
+          description: Tenant details retrieved successfully
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /tenants/{tenantId}/branding:
+    get:
+      summary: Get branding configuration
+      description: Retrieve the branding configuration for a specific tenant
+      operationId: getTenantBranding
+      tags:
+        - Tenants
+      parameters:
+        - $ref: '#/components/parameters/TenantIdParam'
+      responses:
+        '200':
+          description: Branding configuration retrieved successfully
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BrandingResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  # ==================== Authentication ====================
+  /auth/otp/request:
+    post:
+      summary: Request OTP
+      description: Request a one-time password to be sent to the user's phone or email
+      operationId: requestOtp
+      tags:
+        - Authentication
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequest'
+      responses:
+        '200':
+          description: OTP sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/otp/verify:
+    post:
+      summary: Verify OTP and login
+      description: Verify the one-time password and complete authentication
+      operationId: verifyOtp
+      tags:
+        - Authentication
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyRequest'
+      responses:
+        '200':
+          description: Authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/email/login:
+    post:
+      summary: Email/password login
+      description: Authenticate using email and password credentials
+      operationId: emailLogin
+      tags:
+        - Authentication
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailLoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/google:
+    post:
+      summary: Google OAuth login
+      description: Authenticate using Google OAuth credentials
+      operationId: googleLogin
+      tags:
+        - Authentication
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleLoginRequest'
+      responses:
+        '200':
+          description: Google authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/logout:
+    post:
+      summary: Logout
+      description: Invalidate the current access token
+      operationId: logout
+      tags:
+        - Authentication
+      responses:
+        '200':
+          description: Logout successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Logged out successfully"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/refresh:
+    post:
+      summary: Refresh token
+      description: Obtain a new access token using a refresh token
+      operationId: refreshToken
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Token refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      summary: Get current user
+      description: Retrieve information about the currently authenticated user
+      operationId: getCurrentUser
+      tags:
+        - Authentication
+      responses:
+        '200':
+          description: Current user information retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ==================== Content Management ====================
+  /tenants/{tenantId}/content:
+    get:
+      summary: List content for tenant
+      description: Retrieve a paginated list of content items for a specific tenant
+      operationId: listContent
+      tags:
+        - Content
+      parameters:
+        - $ref: '#/components/parameters/TenantIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: category
+          in: query
+          description: Filter by content category
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: Filter by content type
+          schema:
+            type: string
+            enum: [app, video, audio, document]
+      responses:
+        '200':
+          description: Content list retrieved successfully
+          headers:
+            X-RateLimit-Limit:
+              $ref: '#/components/headers/RateLimitLimit'
+            X-RateLimit-Remaining:
+              $ref: '#/components/headers/RateLimitRemaining'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentListResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /content/{contentId}:
+    get:
+      summary: Get content details
+      description: Retrieve detailed information about a specific content item
+      operationId: getContent
+      tags:
+        - Content
+      parameters:
+        - $ref: '#/components/parameters/ContentIdParam'
+      responses:
+        '200':
+          description: Content details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDetailResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      summary: Delete content
+      description: Delete a content item (requires ownership or admin privileges)
+      operationId: deleteContent
+      tags:
+        - Content
+      parameters:
+        - $ref: '#/components/parameters/ContentIdParam'
+      responses:
+        '204':
+          description: Content deleted successfully
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /content:
+    post:
+      summary: Upload content
+      description: Upload new content (requires authentication)
+      operationId: uploadContent
+      tags:
+        - Content
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ContentUploadRequest'
+      responses:
+        '201':
+          description: Content uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentDetailResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /content/{contentId}/download:
+    get:
+      summary: Get download URL
+      description: Retrieve a signed download URL for purchased content
+      operationId: getDownloadUrl
+      tags:
+        - Content
+      parameters:
+        - $ref: '#/components/parameters/ContentIdParam'
+      responses:
+        '200':
+          description: Download URL retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadUrlResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ==================== Purchases ====================
+  /purchases:
+    get:
+      summary: List user purchases
+      description: Retrieve a paginated list of the current user's purchases
+      operationId: listPurchases
+      tags:
+        - Purchases
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+        - name: status
+          in: query
+          description: Filter by purchase status
+          schema:
+            type: string
+            enum: [pending, completed, failed, refunded]
+      responses:
+        '200':
+          description: Purchases retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      summary: Initiate purchase
+      description: Start the purchase process for content
+      operationId: initiatePurchase
+      tags:
+        - Purchases
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PurchaseRequest'
+      responses:
+        '201':
+          description: Purchase initiated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /purchases/{purchaseId}:
+    get:
+      summary: Get purchase details
+      description: Retrieve details about a specific purchase
+      operationId: getPurchase
+      tags:
+        - Purchases
+      parameters:
+        - $ref: '#/components/parameters/PurchaseIdParam'
+      responses:
+        '200':
+          description: Purchase details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ==================== Payments ====================
+  /payments/mpesa/stk-push:
+    post:
+      summary: M-Pesa STK Push payment
+      description: Initiate an M-Pesa STK Push payment
+      operationId: mpesaStkPush
+      tags:
+        - Payments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpesaStkPushRequest'
+      responses:
+        '200':
+          description: STK Push initiated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpesaStkPushResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /payments/mpesa/till:
+    post:
+      summary: M-Pesa Till payment
+      description: Process payment to M-Pesa Till number
+      operationId: mpesaTillPayment
+      tags:
+        - Payments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpesaTillRequest'
+      responses:
+        '200':
+          description: Till payment initiated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /payments/mpesa/paybill:
+    post:
+      summary: M-Pesa Paybill payment
+      description: Process payment to M-Pesa Paybill
+      operationId: mpesaPaybillPayment
+      tags:
+        - Payments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpesaPaybillRequest'
+      responses:
+        '200':
+          description: Paybill payment initiated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /payments/webhook/mpesa:
+    post:
+      summary: M-Pesa callback webhook
+      description: Receive M-Pesa payment callbacks
+      operationId: mpesaWebhook
+      tags:
+        - Payments
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpesaWebhookPayload'
+      responses:
+        '200':
+          description: Webhook processed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ==================== User Management ====================
+  /users/profile:
+    put:
+      summary: Update profile
+      description: Update the current user's profile information
+      operationId: updateProfile
+      tags:
+        - Users
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /users/downloads:
+    get:
+      summary: Get purchased content
+      description: Retrieve a list of content purchased by the current user
+      operationId: getUserDownloads
+      tags:
+        - Users
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Downloads retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token for authentication
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for webhook authentication
+
+  parameters:
+    TenantIdParam:
+      name: tenantId
+      in: path
+      required: true
+      description: Unique identifier of the tenant/creator
+      schema:
+        type: string
+        pattern: '^[a-zA-Z0-9-_]+$'
+      example: "creator-john-doe"
+
+    ContentIdParam:
+      name: contentId
+      in: path
+      required: true
+      description: Unique identifier of the content
+      schema:
+        type: string
+        format: uuid
+      example: "550e8400-e29b-41d4-a716-446655440000"
+
+    PurchaseIdParam:
+      name: purchaseId
+      in: path
+      required: true
+      description: Unique identifier of the purchase
+      schema:
+        type: string
+        format: uuid
+      example: "550e8400-e29b-41d4-a716-446655440001"
+
+    PageParam:
+      name: page
+      in: query
+      description: Page number for pagination (1-based)
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+      example: 1
+
+    LimitParam:
+      name: limit
+      in: query
+      description: Number of items per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      example: 20
+
+    SearchParam:
+      name: q
+      in: query
+      description: Search query string
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+      example: "john"
+
+  headers:
+    RateLimitLimit:
+      description: The maximum number of requests allowed per time window
+      schema:
+        type: integer
+      example: 1000
+
+    RateLimitRemaining:
+      description: The number of requests remaining in the current time window
+      schema:
+        type: integer
+      example: 999
+
+    RateLimitReset:
+      description: The time at which the rate limit window resets (Unix timestamp)
+      schema:
+        type: integer
+      example: 1640995200
+
+    X-Tenant-ID:
+      description: Tenant identifier for multi-tenant requests
+      schema:
+        type: string
+      example: "tenant-123"
+
+  schemas:
+    # ==================== Error Schemas ====================
+    Error:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error code
+          example: "VALIDATION_ERROR"
+        message:
+          type: string
+          description: Human-readable error message
+          example: "Invalid request parameters"
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    ValidationError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            error:
+              example: "VALIDATION_ERROR"
+
+    # ==================== Tenant Schemas ====================
+    Tenant:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - createdAt
+      properties:
+        id:
+          type: string
+          description: Unique tenant identifier
+        name:
+          type: string
+          description: Creator/tenant display name
+        slug:
+          type: string
+          description: URL-friendly identifier
+        description:
+          type: string
+          description: Tenant bio or description
+        avatar:
+          type: string
+          format: uri
+          description: URL to tenant avatar image
+        coverImage:
+          type: string
+          format: uri
+          description: URL to tenant cover image
+        isVerified:
+          type: boolean
+          description: Whether the tenant is verified
+        followerCount:
+          type: integer
+          minimum: 0
+        contentCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+
+    TenantDetail:
+      allOf:
+        - $ref: '#/components/schemas/Tenant'
+        - type: object
+          properties:
+            socialLinks:
+              type: object
+              properties:
+                twitter:
+                  type: string
+                instagram:
+                  type: string
+                youtube:
+                  type: string
+                website:
+                  type: string
+            stats:
+              type: object
+              properties:
+                totalViews:
+                  type: integer
+                totalDownloads:
+                  type: integer
+                totalRevenue:
+                  type: number
+                  format: decimal
+
+    TenantListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tenant'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    TenantDetailResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/TenantDetail'
+
+    # ==================== Branding Schemas ====================
+    Branding:
+      type: object
+      properties:
+        primaryColor:
+          type: string
+          pattern: '^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$'
+          example: "#FF5733"
+        secondaryColor:
+          type: string
+          pattern: '^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$'
+          example: "#33FF57"
+        accentColor:
+          type: string
+          pattern: '^#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})$'
+          example: "#3357FF"
+        logo:
+          type: string
+          format: uri
+        favicon:
+          type: string
+          format: uri
+        customCss:
+          type: string
+        fontFamily:
+          type: string
+          example: "Inter"
+        theme:
+          type: string
+          enum: [light, dark, auto]
+
+    BrandingResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Branding'
+
+    # ==================== Auth Schemas ====================
+    OtpRequest:
+      type: object
+      required:
+        - contact
+        - contactType
+      properties:
+        contact:
+          type: string
+          description: Phone number or email address
+          example: "+254712345678"
+        contactType:
+          type: string
+          enum: [phone, email]
+          example: "phone"
+        purpose:
+          type: string
+          enum: [login, registration, password_reset]
+          default: login
+
+    OtpRequestResponse:
+      type: object
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+          example: "OTP sent successfully"
+        expiresIn:
+          type: integer
+          description: OTP expiry time in seconds
+          example: 300
+
+    OtpVerifyRequest:
+      type: object
+      required:
+        - contact
+        - otp
+      properties:
+        contact:
+          type: string
+          example: "+254712345678"
+        otp:
+          type: string
+          pattern: '^\d{6}$'
+          example: "123456"
+        deviceInfo:
+          $ref: '#/components/schemas/DeviceInfo'
+
+    EmailLoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: "user@example.com"
+        password:
+          type: string
+          format: password
+          minLength: 8
+        deviceInfo:
+          $ref: '#/components/schemas/DeviceInfo'
+
+    GoogleLoginRequest:
+      type: object
+      required:
+        - idToken
+      properties:
+        idToken:
+          type: string
+          description: Google ID token from OAuth flow
+        deviceInfo:
+          $ref: '#/components/schemas/DeviceInfo'
+
+    RefreshTokenRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+
+    DeviceInfo:
+      type: object
+      properties:
+        deviceId:
+          type: string
+        platform:
+          type: string
+          enum: [android, ios, web]
+        deviceModel:
+          type: string
+        appVersion:
+          type: string
+        osVersion:
+          type: string
+
+    AuthResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - accessToken
+            - refreshToken
+            - expiresIn
+            - user
+          properties:
+            accessToken:
+              type: string
+            refreshToken:
+              type: string
+            expiresIn:
+              type: integer
+              description: Access token expiry in seconds
+            tokenType:
+              type: string
+              default: "Bearer"
+            user:
+              $ref: '#/components/schemas/User'
+
+    # ==================== User Schemas ====================
+    User:
+      type: object
+      required:
+        - id
+        - email
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        displayName:
+          type: string
+        avatar:
+          type: string
+          format: uri
+        role:
+          type: string
+          enum: [user, creator, admin]
+        isVerified:
+          type: boolean
+        preferences:
+          type: object
+          properties:
+            notifications:
+              type: boolean
+            newsletter:
+              type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    UserResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/User'
+
+    ProfileUpdateRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          maxLength: 50
+        lastName:
+          type: string
+          maxLength: 50
+        displayName:
+          type: string
+          maxLength: 50
+        phone:
+          type: string
+        avatar:
+          type: string
+          format: binary
+          description: Avatar image file
+        preferences:
+          type: object
+          properties:
+            notifications:
+              type: boolean
+            newsletter:
+              type: boolean
+
+    # ==================== Content Schemas ====================
+    Content:
+      type: object
+      required:
+        - id
+        - title
+        - type
+        - tenantId
+        - price
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        type:
+          type: string
+          enum: [app, video, audio, document]
+        category:
+          type: string
+        tenantId:
+          type: string
+        price:
+          type: number
+          format: decimal
+          minimum: 0
+        currency:
+          type: string
+          default: "KES"
+        thumbnail:
+          type: string
+          format: uri
+        previewUrl:
+          type: string
+          format: uri
+        fileSize:
+          type: integer
+          description: File size in bytes
+        fileType:
+          type: string
+          description: MIME type
+        version:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        isPublished:
+          type: boolean
+        downloadCount:
+          type: integer
+        rating:
+          type: number
+          minimum: 0
+          maximum: 5
+        reviewCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ContentListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Content'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    ContentDetailResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          allOf:
+            - $ref: '#/components/schemas/Content'
+            - type: object
+              properties:
+                tenant:
+                  $ref: '#/components/schemas/Tenant'
+                isPurchased:
+                  type: boolean
+                canDownload:
+                  type: boolean
+
+    ContentUploadRequest:
+      type: object
+      required:
+        - title
+        - type
+        - file
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        type:
+          type: string
+          enum: [app, video, audio, document]
+        category:
+          type: string
+        price:
+          type: number
+          format: decimal
+          minimum: 0
+          default: 0
+        file:
+          type: string
+          format: binary
+          description: Content file to upload
+        thumbnail:
+          type: string
+          format: binary
+        tags:
+          type: array
+          items:
+            type: string
+        isPublished:
+          type: boolean
+          default: false
+
+    DownloadUrlResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - downloadUrl
+            - expiresAt
+          properties:
+            downloadUrl:
+              type: string
+              format: uri
+            expiresAt:
+              type: string
+              format: date-time
+            fileName:
+              type: string
+            fileSize:
+              type: integer
+
+    DownloadListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              content:
+                $ref: '#/components/schemas/Content'
+              purchaseDate:
+                type: string
+                format: date-time
+              downloadUrl:
+                type: string
+                format: uri
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    # ==================== Purchase Schemas ====================
+    Purchase:
+      type: object
+      required:
+        - id
+        - userId
+        - contentId
+        - amount
+        - status
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        contentId:
+          type: string
+          format: uuid
+        content:
+          $ref: '#/components/schemas/Content'
+        amount:
+          type: number
+          format: decimal
+        currency:
+          type: string
+          default: "KES"
+        status:
+          type: string
+          enum: [pending, completed, failed, refunded]
+        paymentMethod:
+          type: string
+          enum: [mpesa, card, wallet]
+        transactionId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+
+    PurchaseRequest:
+      type: object
+      required:
+        - contentId
+      properties:
+        contentId:
+          type: string
+          format: uuid
+        paymentMethod:
+          type: string
+          enum: [mpesa, card, wallet]
+          default: "mpesa"
+        phoneNumber:
+          type: string
+          description: M-Pesa phone number for STK push
+
+    PurchaseResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - purchaseId
+            - status
+          properties:
+            purchaseId:
+              type: string
+              format: uuid
+            status:
+              type: string
+            paymentInstructions:
+              type: string
+            checkoutUrl:
+              type: string
+              format: uri
+
+    PurchaseListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Purchase'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    PurchaseDetailResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Purchase'
+
+    # ==================== Payment Schemas ====================
+    MpesaStkPushRequest:
+      type: object
+      required:
+        - phoneNumber
+        - amount
+        - purchaseId
+      properties:
+        phoneNumber:
+          type: string
+          pattern: '^\+254[0-9]{9}$'
+          example: "+254712345678"
+        amount:
+          type: number
+          format: decimal
+          minimum: 1
+        purchaseId:
+          type: string
+          format: uuid
+        accountReference:
+          type: string
+          maxLength: 20
+        transactionDesc:
+          type: string
+          maxLength: 100
+
+    MpesaStkPushResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - checkoutRequestId
+            - responseCode
+            - responseDescription
+          properties:
+            checkoutRequestId:
+              type: string
+            responseCode:
+              type: string
+            responseDescription:
+              type: string
+            merchantRequestId:
+              type: string
+            customerMessage:
+              type: string
+
+    MpesaTillRequest:
+      type: object
+      required:
+        - tillNumber
+        - amount
+        - purchaseId
+      properties:
+        tillNumber:
+          type: string
+          pattern: '^[0-9]{6,8}$'
+        amount:
+          type: number
+          format: decimal
+          minimum: 1
+        purchaseId:
+          type: string
+          format: uuid
+
+    MpesaPaybillRequest:
+      type: object
+      required:
+        - paybillNumber
+        - accountNumber
+        - amount
+        - purchaseId
+      properties:
+        paybillNumber:
+          type: string
+          pattern: '^[0-9]{6,8}$'
+        accountNumber:
+          type: string
+          maxLength: 20
+        amount:
+          type: number
+          format: decimal
+          minimum: 1
+        purchaseId:
+          type: string
+          format: uuid
+
+    PaymentResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: object
+          required:
+            - transactionId
+            - status
+          properties:
+            transactionId:
+              type: string
+            status:
+              type: string
+              enum: [pending, processing, completed, failed]
+            message:
+              type: string
+
+    MpesaWebhookPayload:
+      type: object
+      required:
+        - TransactionType
+        - TransID
+        - TransTime
+        - TransAmount
+        - BusinessShortCode
+        - BillRefNumber
+        - MSISDN
+      properties:
+        TransactionType:
+          type: string
+        TransID:
+          type: string
+        TransTime:
+          type: string
+        TransAmount:
+          type: string
+        BusinessShortCode:
+          type: string
+        BillRefNumber:
+          type: string
+        InvoiceNumber:
+          type: string
+        MSISDN:
+          type: string
+        FirstName:
+          type: string
+        MiddleName:
+          type: string
+        LastName:
+          type: string
+        OrgAccountBalance:
+          type: string
+
+    # ==================== Common Schemas ====================
+    Pagination:
+      type: object
+      required:
+        - page
+        - limit
+        - total
+        - totalPages
+        - hasNext
+        - hasPrev
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+        hasNext:
+          type: boolean
+        hasPrev:
+          type: boolean
+
+  responses:
+    BadRequest:
+      description: Bad Request - Invalid input parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Unauthorized:
+      description: Unauthorized - Authentication required or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Forbidden:
+      description: Forbidden - Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    NotFound:
+      description: Not Found - Resource does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    TooManyRequests:
+      description: Too Many Requests - Rate limit exceeded
+      headers:
+        X-RateLimit-Limit:
+          $ref: '#/components/headers/RateLimitLimit'
+        X-RateLimit-Remaining:
+          $ref: '#/components/headers/RateLimitRemaining'
+        X-RateLimit-Reset:
+          $ref: '#/components/headers/RateLimitReset'
+        Retry-After:
+          description: Seconds to wait before retrying
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    InternalServerError:
+      description: Internal Server Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
